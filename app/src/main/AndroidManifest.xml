@@ -7,7 +7,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_clock"
-        android:label="半小时记录"
+        android:label="TimeLog"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
 
         <activity android:name=".MainActivity" android:exported="true">
@@ -18,6 +18,11 @@
         </activity>
         <activity android:name=".StatsActivity" android:exported="false" />
 
+        <activity android:name=".QuickActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <receiver android:name=".LogWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/log_widget_info" />
+        </receiver>
         <receiver android:name=".AlarmRcv" android:exported="false" />
         <receiver android:name=".ActRcv" android:exported="false" />
         <receiver android:name=".BootRcv" android:exported="false">

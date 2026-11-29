@@ -27,7 +27,7 @@ object Ui {
 
     fun glass(
         c: Context, r: Int,
-        fill: Int = 0x73FFFFFF,
+        fill: Int = 0xFFFFFFFF.toInt(),
         stroke: Int = 0xB3FFFFFF.toInt()
     ): GradientDrawable = GradientDrawable().apply {
         setColor(fill)
@@ -41,7 +41,7 @@ object Ui {
     fun background(a: Activity) {
         val g = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFFB9D4FF.toInt(), 0xFFD9C8FF.toInt(), 0xFFFFD1E3.toInt())
+            intArrayOf(0xFFF4F6F5.toInt(), 0xFFF4F6F5.toInt(), 0xFFF4F6F5.toInt())
         )
         a.window.setBackgroundDrawable(g)
         a.window.statusBarColor = Color.TRANSPARENT
