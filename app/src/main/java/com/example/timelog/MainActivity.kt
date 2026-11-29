@@ -35,6 +35,7 @@ class MainActivity:Screen(){
  val gaps=pending(this);button("待补记 "+gaps.size+" 个时段"){startActivity(Intent(this,QuickActivity::class.java))}
  button("连续时段补记 / 修改"){timeRange(day){render()}}
  button("时间统计与报告"){startActivity(Intent(this,StatsActivity::class.java))}
+ button("手机行为监测"){startActivity(Intent(this,MonitorActivity::class.java))}
  button("设置"){settings()}
  val nav=LinearLayout(this);listOf("前一天","今天","后一天").forEachIndexed{i,s->nav.addView(Ui.chip(this,s,0xFFE5EBE8.toInt()){day=when(i){0->day-1;1->0;else->minOf(0,day+1)};render()},LinearLayout.LayoutParams(0,-2,1f))};root.addView(nav)
  val a=dayStart(day);val b=minOf(dayStart(day+1),minute(System.currentTimeMillis()));label(stamp(a)+" 的记录",20f)

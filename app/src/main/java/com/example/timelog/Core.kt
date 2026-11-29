@@ -83,6 +83,6 @@ object Sched {
  builder.addAction(Notification.Action.Builder(0,"选择任务",PendingIntent.getActivity(c,11,open,F)).build());nm.notify(NID,builder.build())
  }
 }
-class AlarmRcv:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){Sched.schedule(c);Sched.notifyNow(c);Reports.check(c);LogWidget.refresh(c)}}
+class AlarmRcv:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){Sched.schedule(c);Signals.collect(c);Sched.notifyNow(c);Reports.check(c);LogWidget.refresh(c)}}
 class BootRcv:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){Sched.schedule(c);LogWidget.refresh(c)}}
 class ActRcv:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){val a=i.getLongExtra("a",0);val b=i.getLongExtra("b",0);val tag=i.getStringExtra("tag")?:return;if(a>0&&b>a)Db(c).use{it.write(a,b,tag,"")};c.getSystemService(NotificationManager::class.java).cancel(Sched.NID);Sched.notifyNow(c);LogWidget.refresh(c)}}

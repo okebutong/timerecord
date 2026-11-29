@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_clock"
@@ -16,6 +17,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".MonitorActivity" android:exported="false" />
+        <service android:name=".MediaWatch" android:label="TimeLog 媒体监测" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <activity android:name=".StatsActivity" android:exported="false" />
 
         <activity android:name=".QuickActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
