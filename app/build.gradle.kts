@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.timelog"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1-alpha"
+        versionCode = 4
+        versionName = "2.2-alpha"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
