@@ -13,7 +13,7 @@ fun duration(ms:Long):String{val s=maxOf(0L,ms)/1000;return if(s<60)s.toString()
 fun period(mode:Int,offset:Int):Pair<Long,Long>{val c=Calendar.getInstance().apply{timeInMillis=dayStart(0);when(mode){1->{add(Calendar.DAY_OF_YEAR,-((get(Calendar.DAY_OF_WEEK)+5)%7));add(Calendar.WEEK_OF_YEAR,offset)};2->{set(Calendar.DAY_OF_MONTH,1);add(Calendar.MONTH,offset)};else->add(Calendar.DAY_OF_YEAR,offset)}};val a=c.timeInMillis;when(mode){1->c.add(Calendar.WEEK_OF_YEAR,1);2->c.add(Calendar.MONTH,1);else->c.add(Calendar.DAY_OF_YEAR,1)};return a to minOf(c.timeInMillis,System.currentTimeMillis())}
 fun appCategory(c:Context,p:String):String=P.sp(c).getString("appCategory:"+p,null)?:when{p=="com.tencent.mm"->"社交";p.contains("qqmusic")||p.contains("music")||p.contains("video")->"娱乐";p.contains("shanbay")||p.contains("weread")->"学习";p.contains("taobao")||p.contains("jingdong")->"购物";p.contains("alipay")||p.contains("autonavi")->"生活";else->"未分类"}
 fun report(c:Context,a:Long,b:Long):String{
- Signals.collect(c);val rows=SignalDb(c).use{it.range(a,b)};val manual=Db(c).use{it.range(a,b)}
+ Signals.collect(c);val rows=Signals.rows(c,a,b);val manual=Db(c).use{it.range(a,b)}
  return buildString{
  appendLine("# 时间记录 "+stamp(a)+" 至 "+stamp(b));appendLine()
  appendLine("## 汇总");appendLine("| 类别 | 时长 |");appendLine("| --- | --- |")

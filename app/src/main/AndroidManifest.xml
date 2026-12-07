@@ -19,6 +19,10 @@
             </intent-filter>
         </activity>
         <activity android:name=".MonitorActivity" android:exported="false" />
+        <service android:name=".WindowWatch" android:label="TimeLog 前台窗口辅助监测" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/window_watch"/>
+        </service>
         <service android:name=".MediaWatch" android:label="TimeLog 媒体监测" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
