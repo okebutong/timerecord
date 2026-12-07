@@ -19,3 +19,7 @@ jobs:
         with:
           name: TimeLog-Windows-x64
           path: publish/TimeLog.Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeLog-Browser-Extension
+          path: windows/browser-extension/

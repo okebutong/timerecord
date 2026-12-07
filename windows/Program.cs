@@ -52,14 +52,18 @@ sealed class Tracker:ApplicationContext {
  bool locked=false,suspended=false,paused=false;
  long lastTick=Stopwatch.GetTimestamp();
  Form? window;
+ readonly BrowserBridge browser;
+ string BrowserLog=>Path.Combine(folder,"browser.jsonl");
+ int selectedDays=1;
  public Tracker(){
   Directory.CreateDirectory(folder);
   try{config=JsonSerializer.Deserialize<Config>(File.ReadAllText(ConfigPath))??new();}catch{}
   config.Thresholds=new Dictionary<string,int>(config.Thresholds,StringComparer.OrdinalIgnoreCase);
   _=dispatcher.Handle;
+  browser=new BrowserBridge(folder);
   var menu=new ContextMenuStrip();
   menu.Items.Add("统计与设置",null,(_,_)=>ShowWindow());
-  menu.Items.Add("暂停 / 恢复记录",null,(_,_)=>{Tick();paused=!paused;Reset();tray.Text=paused?"TimeLog 已暂停":"TimeLog 正在记录";});
+  menu.Items.Add("暂停 / 恢复记录",null,(_,_)=>{Tick();paused=!paused;browser.Paused=paused;Reset();tray.Text=paused?"TimeLog 已暂停":"TimeLog 正在记录";});
   menu.Items.Add("导出 JSON",null,(_,_)=>Export(false));
   menu.Items.Add("导出 Markdown",null,(_,_)=>Export(true));
   menu.Items.Add("打开数据目录",null,(_,_)=>Process.Start(new ProcessStartInfo(folder){UseShellExecute=true}));
@@ -130,25 +134,47 @@ sealed class Tracker:ApplicationContext {
   sb.AppendLine();sb.AppendLine("| 软件 | 有效使用 | 疑似空闲 |");sb.AppendLine("| --- | ---: | ---: |");
   foreach(var g in rows.Where(x=>x.App.Length>0).GroupBy(x=>x.App,StringComparer.OrdinalIgnoreCase).OrderByDescending(g=>Seconds(g.Where(x=>x.State=="active"))))
    sb.AppendLine($"| {g.Key.Replace("|"," ")} | {F(Seconds(g.Where(x=>x.State=="active")))} | {F(Seconds(g.Where(x=>x.State=="idle")))} |");
+  sb.AppendLine();sb.AppendLine("## 浏览器标签页（有效使用）");sb.AppendLine("| 浏览器 | 域名 / 标题 | 标签页 | 时长 |");sb.AppendLine("| --- | --- | --- | ---: |");
+  foreach(var x in BrowserRows(rows,start,now))sb.AppendLine($"| {x.Browser} | {x.Site.Replace("|"," ")} | {x.Tab} | {F(x.Seconds)} |");
   return sb.ToString();
  }
  void Export(bool markdown){
   using var dialog=new SaveFileDialog{Filter=markdown?"Markdown|*.md":"JSON|*.json",FileName=markdown?"TimeLog-Windows.md":"TimeLog-Windows.json"};
   if(dialog.ShowDialog()!=DialogResult.OK)return;
-  try{File.WriteAllText(dialog.FileName,markdown?Report(7):JsonSerializer.Serialize(new{device="windows",intervals=Read()},new JsonSerializerOptions{WriteIndented=true}));}catch(Exception e){MessageBox.Show(e.Message);}
+  try{File.WriteAllText(dialog.FileName,markdown?Report(selectedDays):JsonSerializer.Serialize(new{device="windows",intervals=Read(),browserIntervals=browser.Read()},new JsonSerializerOptions{WriteIndented=true}));}catch(Exception e){MessageBox.Show(e.Message);}
  }
  void Save(){File.WriteAllText(ConfigPath,JsonSerializer.Serialize(config,new JsonSerializerOptions{WriteIndented=true}));}
  void ShowWindow(){
   if(window!=null&&!window.IsDisposed){window.Activate();return;}
-  window=new Form{Text="TimeLog Windows",Width=820,Height=660,StartPosition=FormStartPosition.CenterScreen};
-  var tabs=new TabControl{Dock=DockStyle.Fill};window.Controls.Add(tabs);
-  var stats=new TabPage("使用统计");var settings=new TabPage("空闲规则");tabs.TabPages.Add(stats);tabs.TabPages.Add(settings);
-  var report=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,Font=new Font("Microsoft YaHei UI",11),WordWrap=false};
-  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=44};
-  foreach(var n in new[]{1,7,30}){var btn=new Button{Text=n==1?"今天":n+"天",AutoSize=true};btn.Click+=(_,_)=>report.Text=Report(n);top.Controls.Add(btn);}
-  stats.Controls.Add(report);stats.Controls.Add(top);report.Text=Report(1);
-  var grid=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AllowUserToAddRows=true};
-  grid.Columns.Add("app","软件进程名称（不含.exe）");grid.Columns.Add("minutes","空闲阈值（分钟）");
+  window=new Form{Text="TimeLog · 时间记录",Width=1040,Height=740,MinimumSize=new Size(850,590),StartPosition=FormStartPosition.CenterScreen,BackColor=Color.FromArgb(244,247,246),Font=new Font("Microsoft YaHei UI",10)};
+  var tabs=new TabControl{Dock=DockStyle.Fill,Padding=new Point(22,10)};window.Controls.Add(tabs);
+  var stats=new TabPage("  使用概览  "){BackColor=Color.FromArgb(244,247,246)};var web=new TabPage("  浏览器标签页  "){BackColor=Color.FromArgb(244,247,246)};var settings=new TabPage("  空闲规则  ");tabs.TabPages.Add(stats);tabs.TabPages.Add(web);tabs.TabPages.Add(settings);
+  var cards=new FlowLayoutPanel{Dock=DockStyle.Top,Height=112,Padding=new Padding(12,10,12,4),WrapContents=false};
+  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=54,Padding=new Padding(12,8,0,0)};
+  var appTable=DashboardGrid("软件","有效使用","疑似空闲","使用占比");
+  var webTable=DashboardGrid("浏览器","网站 / 页面标题","标签页","有效使用");
+  var webTop=new FlowLayoutPanel{Dock=DockStyle.Top,Height=86,Padding=new Padding(12,8,0,0),WrapContents=true};
+  var status=new Label{Text="浏览器扩展："+browser.Status,AutoSize=true,Padding=new Padding(4,10,4,0)};
+  var copy=DashboardButton("复制配对密钥",()=>{Clipboard.SetText(browser.Token);MessageBox.Show("已复制。在浏览器扩展选项中粘贴，勿分享此密钥。");});
+  var refresh=DashboardButton("刷新",()=>RefreshDashboard());
+  var hint=new Label{Text="安装 Edge / Chrome 扩展后，启用本地连接。默认只记录域名。",AutoSize=true,Padding=new Padding(4,10,0,0)};
+  webTop.Controls.AddRange(new Control[]{copy,refresh,status,hint});
+  void RefreshDashboard(){
+   var now=DateTimeOffset.Now;var date=now.Date.AddDays(1-selectedDays);var start=new DateTimeOffset(date,TimeZoneInfo.Local.GetUtcOffset(date));
+   var rows=Read().Where(x=>x.End>start&&x.Start<now).Select(x=>x with{Start=x.Start<start?start:x.Start,End=x.End>now?now:x.End}).ToList();
+   double S(IEnumerable<Slice> v)=>v.Sum(x=>(x.End-x.Start).TotalSeconds);
+   double active=S(rows.Where(x=>x.State=="active"));double idle=S(rows.Where(x=>x.State=="idle"));
+   cards.Controls.Clear();cards.Controls.Add(Card("有效使用",Friendly(active)));cards.Controls.Add(Card("疑似空闲",Friendly(idle)));cards.Controls.Add(Card("未决空闲",Friendly(S(pending))));
+   appTable.Rows.Clear();foreach(var g in rows.Where(x=>x.App.Length>0).GroupBy(x=>x.App,StringComparer.OrdinalIgnoreCase).OrderByDescending(g=>S(g.Where(x=>x.State=="active")))){double s=S(g.Where(x=>x.State=="active"));appTable.Rows.Add(g.Key,Friendly(s),Friendly(S(g.Where(x=>x.State=="idle"))),active>0?$"{s/active:P0}":"0%");}
+   webTable.Rows.Clear();foreach(var x in BrowserRows(rows,start,now))webTable.Rows.Add(x.Browser,x.Site,x.Tab,Friendly(x.Seconds));
+   status.Text="浏览器扩展："+browser.Status+" · "+(selectedDays==1?"今天":$"近 {selectedDays} 天");
+  }
+  foreach(var n in new[]{1,7,30}){var btn=DashboardButton(n==1?"今天":n+"天",()=>{selectedDays=n;RefreshDashboard();});top.Controls.Add(btn);}
+  top.Controls.Add(DashboardButton("刷新",()=>RefreshDashboard()));top.Controls.Add(DashboardButton("导出 MD",()=>Export(true)));
+  stats.Controls.Add(appTable);stats.Controls.Add(cards);stats.Controls.Add(top);web.Controls.Add(webTable);web.Controls.Add(webTop);
+  tabs.SelectedIndexChanged+=(_,_)=>RefreshDashboard();RefreshDashboard();
+  var grid=DashboardGrid("软件进程名称（不含.exe）","空闲阈值（分钟）");grid.ReadOnly=false;grid.AllowUserToAddRows=true;grid.AllowUserToDeleteRows=true;
+
   foreach(var app in config.Thresholds.Keys.Concat(Read().Select(x=>x.App)).Where(x=>x.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x))grid.Rows.Add(app,Threshold(app));
   var controls=new FlowLayoutPanel{Dock=DockStyle.Top,Height=85};
   var def=new NumericUpDown{Minimum=1,Maximum=120,Value=Math.Clamp(config.DefaultMinutes,1,120)};
@@ -161,5 +187,34 @@ sealed class Tracker:ApplicationContext {
   controls.Controls.Add(auto);settings.Controls.Add(grid);settings.Controls.Add(controls);
   window.Show();
  }
- protected override void ExitThreadCore(){timer.Stop();Tick();foreach(var s in pending)Write(s with{State="unknown",App=""});pending.Clear();SystemEvents.SessionSwitch-=SessionSwitch;SystemEvents.PowerModeChanged-=PowerChanged;tray.Visible=false;tray.Dispose();dispatcher.Dispose();base.ExitThreadCore();}
+
+ static string Friendly(double seconds){var s=(long)Math.Max(0,seconds);return s>=3600?$"{s/3600} 小时 {s%3600/60} 分":s>=60?$"{s/60} 分 {s%60} 秒":$"{s} 秒";}
+ static DataGridView DashboardGrid(params string[] cols){
+  var g=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,BorderStyle=BorderStyle.None,BackgroundColor=Color.White,GridColor=Color.FromArgb(233,238,235),AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=DataGridViewSelectionMode.FullRowSelect,EnableHeadersVisualStyles=false,RowTemplate={Height=38},ColumnHeadersHeight=40};
+  g.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.White,ForeColor=Color.FromArgb(35,51,45),SelectionBackColor=Color.FromArgb(221,239,229),SelectionForeColor=Color.FromArgb(25,66,49),Padding=new Padding(8,0,0,0)};
+  g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(248,250,249);
+  g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.FromArgb(232,241,236),ForeColor=Color.FromArgb(38,81,61),Font=new Font("Microsoft YaHei UI",10,FontStyle.Bold)};
+  foreach(var col in cols)g.Columns.Add("col"+g.Columns.Count,col);return g;
+ }
+ static Button DashboardButton(string title,Action click){var b=new Button{Text=title,AutoSize=true,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(223,239,229),ForeColor=Color.FromArgb(35,85,59),Padding=new Padding(9,0,9,0)};b.FlatAppearance.BorderSize=0;b.Click+=(_,_)=>click();return b;}
+ static Panel Card(string title,string value){var p=new Panel{Width=255,Height=88,BackColor=Color.White,Margin=new Padding(0,0,10,0)};p.Controls.Add(new Label{Text=title,Location=new Point(16,10),AutoSize=true,ForeColor=Color.FromArgb(90,112,102)});p.Controls.Add(new Label{Text=value,Location=new Point(16,34),AutoSize=true,Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold),ForeColor=Color.FromArgb(36,93,66)});return p;}
+ record WebRow(string Browser,string Site,string Tab,double Seconds);
+ List<WebRow> BrowserRows(List<Slice> rows,DateTimeOffset start,DateTimeOffset end){
+  var raw=browser.Read().Where(x=>x.End>start&&x.Start<end).Distinct().ToList();
+  var result=new List<WebRow>();
+  foreach(var family in raw.GroupBy(x=>x.Browser)){
+   var active=rows.Where(x=>x.State=="active"&&string.Equals(x.App,family.Key,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Start).ToList();
+   int i=0;var totals=new Dictionary<(string Site,string Tab),double>();var usedUntil=DateTimeOffset.MinValue;
+   foreach(var w in family.OrderBy(x=>x.Start)){
+    var a=w.Start>start?w.Start:start;var b=w.End<end?w.End:end;if(a<usedUntil)a=usedUntil;if(b<=a)continue;
+    while(i<active.Count&&active[i].End<=a)i++;double seconds=0;
+    for(int j=i;j<active.Count&&active[j].Start<b;j++){var s=active[j].Start>a?active[j].Start:a;var e=active[j].End<b?active[j].End:b;if(e>s)seconds+=(e-s).TotalSeconds;}
+    usedUntil=b;if(seconds<=0)continue;var key=(w.Site,w.Tab);totals[key]=totals.GetValueOrDefault(key)+seconds;
+   }
+   result.AddRange(totals.Select(x=>new WebRow(family.Key,x.Key.Site,x.Key.Tab,x.Value)));
+  }
+  return result.OrderByDescending(x=>x.Seconds).ToList();
+ }
+
+ protected override void ExitThreadCore(){browser.Dispose();timer.Stop();Tick();foreach(var s in pending)Write(s with{State="unknown",App=""});pending.Clear();SystemEvents.SessionSwitch-=SessionSwitch;SystemEvents.PowerModeChanged-=PowerChanged;tray.Visible=false;tray.Dispose();dispatcher.Dispose();base.ExitThreadCore();}
 }

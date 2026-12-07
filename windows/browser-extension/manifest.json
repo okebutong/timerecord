@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "TimeLog Browser",
+  "version": "1.0.0",
+  "description": "Local active tab timing for TimeLog Windows. Opt-in domain-only tracking.",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:17842/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "TimeLog 设置",
+    "default_popup": "options.html"
+  },
+  "minimum_chrome_version": "120"
+}
